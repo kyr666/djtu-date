@@ -1,0 +1,296 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  BANNED
+  DELETED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  NON_BINARY
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum MatchPreference {
+  MEN
+  WOMEN
+  EVERYONE
+}
+
+enum QuestionnaireVersionStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum MatchRoundStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  CANCELLED
+}
+
+enum MatchStatus {
+  GENERATED
+  PENDING_RESPONSES
+  ONE_SIDED_ACCEPTED
+  MUTUAL_ACCEPTED
+  CONTACT_UNLOCKED
+  REJECTED
+  EXPIRED
+  CLOSED
+  INTERRUPTED
+}
+
+enum MatchDecision {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                       String                   @id @default(cuid())
+  email                    String                   @unique
+  passwordHash             String
+  nickname                 String
+  gender                   Gender
+  preferredGender          MatchPreference
+  grade                    String?
+  college                  String?
+  bio                      String?
+  contactInfo              String?
+  role                     Role                     @default(USER)
+  status                   UserStatus               @default(PENDING_VERIFICATION)
+  emailVerified            Boolean                  @default(false)
+  matchOptIn               Boolean                  @default(false)
+  questionnaireCompletedAt DateTime?
+  lastMatchedAt            DateTime?
+  termsAcceptedAt          DateTime?
+  privacyAcceptedAt        DateTime?
+  sensitiveConsentAt       DateTime?
+  bannedAt                 DateTime?
+  deletedAt                DateTime?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+  emailVerificationCodes   EmailVerificationCode[]
+  questionnaireSubmissions QuestionnaireSubmission[]
+  matchesAsUserA           Match[]                  @relation("MatchUserA")
+  matchesAsUserB           Match[]                  @relation("MatchUserB")
+  reportsCreated           Report[]                 @relation("ReportCreator")
+  reportsReceived          Report[]                 @relation("ReportTarget")
+  blocksInitiated          Block[]                  @relation("BlockCreator")
+  blocksReceived           Block[]                  @relation("BlockTarget")
+  auditLogs                AuditLog[]
+
+  @@index([status])
+  @@index([matchOptIn])
+  @@index([deletedAt])
+}
+
+model EmailVerificationCode {
+  id         String   @id @default(cuid())
+  email      String
+  code       String
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime @default(now())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([expiresAt])
+  @@index([email, createdAt])
+  @@index([email, usedAt])
+}
+
+model QuestionnaireVersion {
+  id          String                       @id @default(cuid())
+  title       String
+  description String?
+  status      QuestionnaireVersionStatus   @default(DRAFT)
+  publishedAt DateTime?
+  retiredAt   DateTime?
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @updatedAt
+  questions   Question[]
+  submissions QuestionnaireSubmission[]
+
+  @@index([status])
+}
+
+model Question {
+  id          String                @id @default(cuid())
+  versionId   String
+  version     QuestionnaireVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  key         String
+  prompt      String
+  dimension   String
+  sortOrder   Int
+  minValue    Int                   @default(1)
+  maxValue    Int                   @default(5)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  answers     QuestionnaireAnswer[]
+
+  @@unique([versionId, key])
+  @@unique([versionId, sortOrder])
+}
+
+model QuestionnaireSubmission {
+  id          String                @id @default(cuid())
+  userId      String
+  versionId   String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version     QuestionnaireVersion  @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  submittedAt DateTime              @default(now())
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  answers     QuestionnaireAnswer[]
+
+  @@unique([userId, versionId])
+  @@index([versionId])
+}
+
+model QuestionnaireAnswer {
+  id            String                   @id @default(cuid())
+  submissionId  String
+  questionId    String
+  answerValue   Int
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  submission    QuestionnaireSubmission  @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question      Question                 @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+}
+
+model MatchRound {
+  id           String           @id @default(cuid())
+  roundName    String
+  scheduledAt  DateTime
+  startedAt    DateTime?
+  completedAt  DateTime?
+  status       MatchRoundStatus @default(PENDING)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  matches      Match[]
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([createdAt])
+}
+
+model Match {
+  id                String               @id @default(cuid())
+  roundId           String
+  userAId           String
+  userBId           String
+  pairKey           String
+  score             Decimal?             @db.Decimal(5, 2)
+  reason            String?
+  icebreaker        String?
+  status            MatchStatus          @default(GENERATED)
+  userADecision     MatchDecision        @default(PENDING)
+  userBDecision     MatchDecision        @default(PENDING)
+  respondBy         DateTime?
+  expiresAt         DateTime?
+  contactUnlockedAt DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  round             MatchRound           @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userA             User                 @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB             User                 @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  reports           Report[]
+  contactExchange   MatchContactExchange?
+
+  @@unique([roundId, pairKey])
+  @@index([roundId])
+  @@index([status])
+  @@index([userAId])
+  @@index([userBId])
+  @@index([createdAt])
+  @@index([status, respondBy])
+  @@index([status, expiresAt])
+}
+
+model Report {
+  id              String       @id @default(cuid())
+  reporterId      String
+  reportedUserId  String
+  matchId         String?
+  reason          String
+  resolutionNote  String?
+  status          ReportStatus @default(OPEN)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  reporter        User         @relation("ReportCreator", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser    User         @relation("ReportTarget", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  match           Match?       @relation(fields: [matchId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([reporterId])
+  @@index([reportedUserId])
+}
+
+model Block {
+  id             String   @id @default(cuid())
+  blockerId      String
+  blockedUserId  String
+  createdAt      DateTime @default(now())
+  blocker        User     @relation("BlockCreator", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedUser    User     @relation("BlockTarget", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedUserId])
+  @@index([blockedUserId])
+}
+
+model MatchContactExchange {
+  id               String   @id @default(cuid())
+  matchId          String   @unique
+  userAContactInfo String?
+  userBContactInfo String?
+  userASubmittedAt DateTime?
+  userBSubmittedAt DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  match            Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId      String?
+  action      String
+  detail      Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+  @@index([userId])
+}

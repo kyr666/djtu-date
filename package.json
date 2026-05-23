@@ -1,0 +1,52 @@
+{
+  "name": "djtu-date",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "clean:artifacts": "node scripts/clean-artifacts.mjs",
+    "dev": "npm run clean:artifacts && next dev",
+    "build": "npm run clean:artifacts && next build",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
+    "start": "next start",
+    "lint": "eslint --no-warn-ignored src prisma tests *.ts *.mjs",
+    "typecheck": "tsc --noEmit",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push",
+    "db:studio": "prisma studio",
+    "db:seed": "prisma db seed",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@next/swc-linux-x64-gnu": "^16.2.6",
+    "@next/swc-wasm-nodejs": "^16.2.6",
+    "@prisma/client": "^6.18.0",
+    "bcrypt": "^6.0.0",
+    "jose": "^6.2.3",
+    "next": "16.2.6",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "server-only": "^0.0.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/bcrypt": "^6.0.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.6",
+    "prisma": "^6.18.0",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "^4.1.6"
+  },
+  "displayName": "DJTU DATE",
+  "description": "DJTU DATE campus matching MVP.",
+  "prisma": {
+    "seed": "node prisma/seed.ts"
+  }
+}
